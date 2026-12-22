@@ -50,3 +50,14 @@ Ends at `0x0074DF54`; the rest of 32 MB is heap.
 | `ICONS/` | 1 | | memory card icon |
 
 Use `python tools/vcs_disc.py ls <iso>` for the full list with LBAs.
+
+## CHD
+
+The disc may also be a `.chd` (version 5, `chdman createdvd`: DVD type, codecs LZMA, zlib, Huffman, FLAC), read by
+`src/disc/chd_reader.cpp` and, for the build tools, `tools/chd.py`. About 1.3 GB instead of 3.9 GB. Refused with a
+message: CD-type CHDs (`createcd`), delta CHDs with a parent, Zstandard. A CHD made with `createdvd` holds the .iso
+byte for byte (its header's SHA-1 is the .iso's; `chdman extractdvd` gives it back).
+
+Checked 2026-12-22: the whole disc decoded by the C++ reader has the SHA-1 in the CHD's header. Hunks are 4 KB; the
+reader keeps the last 2048 (8 MB). A full sequential decode ran at 17 MB/s on a Ryzen 7 5700U (the PS2's drive reads
+about 5 MB/s); decoding is on the calling thread, under one lock - read-ahead is the step if streaming ever hitches.

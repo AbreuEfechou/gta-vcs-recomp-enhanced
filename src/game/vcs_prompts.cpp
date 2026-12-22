@@ -471,62 +471,98 @@ namespace vcs::prompts
         // ---- the expander: phrases into tokens ----------------------------------------------------------------------
         struct Phrase
         {
-            std::string pattern, replacement;
+            std::u16string pattern; // the game's text: English, or a translation's (docs/LANGUAGES.md)
+            std::string replacement;
             bool exact; // case matters (the ~X~ tokens; ~t~ is a colour)
         };
         const std::vector<Phrase> &phrases()
         {
             static const std::vector<Phrase> p = [] {
                 std::vector<Phrase> v = {
-                    {"left analog stick, or left and right directional buttons", "{LSLR} or {DPADLR}", false},
-                    {"left analog stick up and down, or up and down directional buttons", "{LSUD} or {DPADUD}", false},
-                    {"left analog stick, or directional buttons", "{LS} or {DPAD}", false},
-                    {"left analog stick left and right", "{LSLR}", false},
-                    {"left analog stick up and down", "{LSUD}", false},
-                    {"left analog stick up", "{LSU}", false},
-                    {"left analog stick down", "{LSD}", false},
-                    {"left analog stick", "{LS}", false},
-                    {"right analog stick", "{RS}", false},
-                    {"analog stick up and analog stick down", "{LSU} and {LSD}", false},
-                    {"analog stick left and analog stick right", "{LSL} and {LSR}", false},
-                    {"analog stick up", "{LSU}", false},
-                    {"analog stick down", "{LSD}", false},
-                    {"analog stick left", "{LSL}", false},
-                    {"analog stick right", "{LSR}", false},
-                    {"analog stick", "{LS}", false},
-                    {"up and down directional buttons", "{DPADUD}", false},
-                    {"up directional button", "{DU}", false},
-                    {"down directional button", "{DD}", false},
-                    {"left directional button", "{DL}", false},
-                    {"right directional button", "{DR}", false},
-                    {"left and right directional buttons", "{DPADLR}", false},
-                    {"directional buttons", "{DPAD}", false},
-                    {"up button and down button", "{DU} and {DD}", false},
-                    {"left button and right button", "{DL} and {DR}", false},
-                    {"the down button", "{DD}", false},
-                    {"up button", "{DU}", false},
-                    {"down button", "{DD}", false},
-                    {"left button", "{DL}", false},
-                    {"right button", "{DR}", false},
-                    {"L1 and R1 buttons", "{L1} and {R1}", false},
-                    {"L2 and R2 buttons", "{L2} and {R2}", false},
-                    {"L2 button and R2 button", "{L2} and {R2}", false},
-                    {"L2 button + R2 button", "{L2} + {R2}", false},
-                    {"L1 button", "{L1}", false},
-                    {"R1 button", "{R1}", false},
-                    {"L2 button", "{L2}", false},
-                    {"R2 button", "{R2}", false},
-                    {"L3 button", "{L3}", false},
-                    {"R3 button", "{R3}", false},
-                    {"SELECT button", "{SELECT}", false},
-                    {"START button", "{START}", false},
+                    {u"left analog stick, or left and right directional buttons", "{LSLR} or {DPADLR}", false},
+                    {u"left analog stick up and down, or up and down directional buttons", "{LSUD} or {DPADUD}", false},
+                    {u"left analog stick, or directional buttons", "{LS} or {DPAD}", false},
+                    {u"left analog stick left and right", "{LSLR}", false},
+                    {u"left analog stick up and down", "{LSUD}", false},
+                    {u"left analog stick up", "{LSU}", false},
+                    {u"left analog stick down", "{LSD}", false},
+                    {u"left analog stick", "{LS}", false},
+                    {u"right analog stick", "{RS}", false},
+                    {u"analog stick up and analog stick down", "{LSU} and {LSD}", false},
+                    {u"analog stick left and analog stick right", "{LSL} and {LSR}", false},
+                    {u"analog stick up", "{LSU}", false},
+                    {u"analog stick down", "{LSD}", false},
+                    {u"analog stick left", "{LSL}", false},
+                    {u"analog stick right", "{LSR}", false},
+                    {u"analog stick", "{LS}", false},
+                    {u"up and down directional buttons", "{DPADUD}", false},
+                    {u"up directional button", "{DU}", false},
+                    {u"down directional button", "{DD}", false},
+                    {u"left directional button", "{DL}", false},
+                    {u"right directional button", "{DR}", false},
+                    {u"left and right directional buttons", "{DPADLR}", false},
+                    {u"directional buttons", "{DPAD}", false},
+                    {u"up button and down button", "{DU} and {DD}", false},
+                    {u"left button and right button", "{DL} and {DR}", false},
+                    {u"the down button", "{DD}", false},
+                    {u"up button", "{DU}", false},
+                    {u"down button", "{DD}", false},
+                    {u"left button", "{DL}", false},
+                    {u"right button", "{DR}", false},
+                    {u"L1 and R1 buttons", "{L1} and {R1}", false},
+                    {u"L2 and R2 buttons", "{L2} and {R2}", false},
+                    {u"L2 button and R2 button", "{L2} and {R2}", false},
+                    {u"L2 button + R2 button", "{L2} + {R2}", false},
+                    {u"L1 button", "{L1}", false},
+                    {u"R1 button", "{R1}", false},
+                    {u"L2 button", "{L2}", false},
+                    {u"R2 button", "{R2}", false},
+                    {u"L3 button", "{L3}", false},
+                    {u"R3 button", "{R3}", false},
+                    {u"SELECT button", "{SELECT}", false},
+                    {u"START button", "{START}", false},
                     // the PSP's names left in the PS2's text (L / R: the PS2's L1 / R1 - game-internals.md 6n)
-                    {"L button", "{L1}", false},
-                    {"R button", "{R1}", false},
-                    {"~X~", "{X}", true},
-                    {"~O~", "{O}", true},
-                    {"~T~", "{T}", true},
-                    {"~S~", "{S}", true},
+                    {u"L button", "{L1}", false},
+                    {u"R button", "{R1}", false},
+                    {u"~X~", "{X}", true},
+                    {u"~O~", "{O}", true},
+                    {u"~T~", "{T}", true},
+                    {u"~S~", "{S}", true},
+                    // the PT-BR translation's phrases (its C<n><ACTION> texts)
+                    {u"controle anal\u00F3gico esquerdo, ou os bot\u00F5es direcionais", "{LS} ou {DPAD}", false},
+                    {u"controle anal\u00F3gico esquerdo para a esquerda e para a direita", "{LSLR}", false},
+                    {u"controle anal\u00F3gico esquerdo para cima e para baixo", "{LSUD}", false},
+                    {u"controle anal\u00F3gico para a esquerda e para a direita", "{LSL} e {LSR}", false},
+                    {u"controle anal\u00F3gico para cima e para baixo", "{LSU} e {LSD}", false},
+                    {u"controle anal\u00F3gico para a esquerda", "{LSL}", false},
+                    {u"controle anal\u00F3gico para a direita", "{LSR}", false},
+                    {u"controle anal\u00F3gico para cima", "{LSU}", false},
+                    {u"controle anal\u00F3gico para baixo", "{LSD}", false},
+                    {u"controle anal\u00F3gico esquerdo", "{LS}", false},
+                    {u"controle anal\u00F3gico direito", "{RS}", false},
+                    {u"controle anal\u00F3gico", "{LS}", false},
+                    {u"bot\u00E3o direcional para a esquerda e para a direita", "{DPADLR}", false},
+                    {u"bot\u00E3o direcional para cima e para baixo", "{DU} e {DD}", false},
+                    {u"bot\u00F5es direcionais para cima e para baixo", "{DPADUD}", false},
+                    {u"bot\u00E3o direcional para a esquerda", "{DL}", false},
+                    {u"bot\u00E3o direcional para a direita", "{DR}", false},
+                    {u"bot\u00E3o direcional para cima", "{DU}", false},
+                    {u"bot\u00E3o direcional para baixo", "{DD}", false},
+                    {u"bot\u00F5es direcionais", "{DPAD}", false},
+                    {u"bot\u00F5es L1 e R1", "{L1} e {R1}", false},
+                    {u"bot\u00F5es L2 e R2", "{L2} e {R2}", false},
+                    {u"bot\u00E3o L2 e o bot\u00E3o R2", "{L2} e {R2}", false},
+                    {u"bot\u00E3o L2 + o bot\u00E3o R2", "{L2} + {R2}", false},
+                    {u"bot\u00E3o L1", "{L1}", false},
+                    {u"bot\u00E3o R1", "{R1}", false},
+                    {u"bot\u00E3o L2", "{L2}", false},
+                    {u"bot\u00E3o R2", "{R2}", false},
+                    {u"bot\u00E3o L3", "{L3}", false},
+                    {u"bot\u00E3o R3", "{R3}", false},
+                    {u"bot\u00E3o SELECT", "{SELECT}", false},
+                    {u"bot\u00E3o START", "{START}", false},
+                    {u"bot\u00E3o L", "{L1}", false},
+                    {u"bot\u00E3o R", "{R1}", false},
                 };
                 std::stable_sort(v.begin(), v.end(), [](const Phrase &a, const Phrase &b) { return a.pattern.size() > b.pattern.size(); });
                 return v;
@@ -554,7 +590,10 @@ namespace vcs::prompts
         std::u16string translate(const std::u16string &text, int ctx)
         {
             std::u16string out;
-            auto lower = [](char16_t c) { return c >= u'A' && c <= u'Z' ? static_cast<char16_t>(c + 32) : c; };
+            // ASCII and Latin-1 capitals (0xD7 is the multiplication sign)
+            auto lower = [](char16_t c) {
+                return (c >= u'A' && c <= u'Z') || (c >= 0xC0 && c <= 0xDE && c != 0xD7) ? static_cast<char16_t>(c + 32) : c;
+            };
             for (size_t i = 0; i < text.size();)
             {
                 const Phrase *hit = nullptr;
@@ -567,7 +606,7 @@ namespace vcs::prompts
                     bool same = true;
                     for (size_t k = 0; k < p.pattern.size() && same; ++k)
                     {
-                        const char16_t a = text[i + k], b = static_cast<char16_t>(p.pattern[k]);
+                        const char16_t a = text[i + k], b = p.pattern[k];
                         same = p.exact ? a == b : lower(a) == lower(b);
                     }
                     if (same)

@@ -375,7 +375,7 @@ namespace screens
         shell.pending = [] {
             fs::path picked;
             if (platform::openFileDialog(picked, "Choose your GTA: Vice City Stories disc image",
-                                         {{"PS2 disc image (*.iso)", "*.iso"}, {"All files", "*"}}))
+                                         {{"PS2 disc image (*.iso)", "*.iso"}, {"Compressed disc image (*.chd)", "*.chd"}, {"All files", "*"}}))
             {
                 shell.app->chooseDisc(picked);
                 if (!shell.app->disc.ok)

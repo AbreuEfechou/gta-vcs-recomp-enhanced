@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read the user's own GTA: Vice City Stories (PS2) disc image.
 
-Plain ISO 9660 reader with no third-party dependencies. Used by the build
+Plain ISO 9660 reader with no third-party dependencies (a .chd of the disc is read through tools/chd.py). Used by the build
 pipeline to pull the game executable out of the user's ISO and check that
 it is the exact build this project was made for.
 
@@ -13,9 +13,13 @@ it is the exact build this project was made for.
 """
 import hashlib
 import json
+import os
 import re
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the tools run isolated (-I)
+import chd  # noqa: E402
 
 SECTOR = 2048
 
@@ -34,7 +38,7 @@ OTHER_RELEASES = {
 
 class IsoImage:
     def __init__(self, path):
-        self.f = open(path, "rb")
+        self.f = chd.open_image(path)
         pvd = self.read_sectors(16, 1)
         if len(pvd) < SECTOR:
             raise ValueError("too small for a disc image")
@@ -104,9 +108,9 @@ def check(iso):
     if not os.path.isfile(iso):
         return {"ok": False, "code": "not_found", "message": "file not found: " + iso}
     ext = os.path.splitext(iso)[1].lower()
-    if ext in (".bin", ".cue", ".chd", ".cso", ".zso", ".zip", ".7z", ".rar", ".gz", ".mdf", ".nrg", ".img"):
-        return {"ok": False, "code": "not_iso", "message": "a %s file: the game reads .iso images only. "
-                "Extract or convert it to .iso first (7-Zip for archives; chdman extractdvd for .chd; maxcso for .cso)" % ext}
+    if ext in (".bin", ".cue", ".cso", ".zso", ".zip", ".7z", ".rar", ".gz", ".mdf", ".nrg", ".img"):
+        return {"ok": False, "code": "not_iso", "message": "a %s file: the game reads .iso and .chd images only. "
+                "Extract or convert it first (7-Zip for archives; maxcso for .cso)" % ext}
     try:
         img = IsoImage(iso)
     except (OSError, ValueError) as e:

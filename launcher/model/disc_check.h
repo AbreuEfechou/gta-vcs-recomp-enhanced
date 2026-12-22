@@ -1,5 +1,5 @@
 // Is a file the supported disc? The check vcs.exe makes (src/disc/vcs_disc_id.h), plus the reasons a player can act
-// on: another release, another game, an archive or a .bin / .chd that needs converting. tools/vcs_disc.py check is
+// on: another release, another game, an archive or a .bin that needs converting. tools/vcs_disc.py check is
 // the same for the command line.
 #pragma once
 
@@ -19,7 +19,7 @@ namespace launcher
 
     DiscResult checkDisc(const std::filesystem::path &path);
 
-    // .iso files where players keep them: the launcher's folder, Downloads, Desktop, Documents (and one level below
+    // .iso and .chd files where players keep them: the launcher's folder, Downloads, Desktop, Documents (and one level below
     // each), sized like a DVD image. Not checked yet.
     std::vector<std::filesystem::path> discCandidates(const std::filesystem::path &root);
 }

@@ -40,6 +40,7 @@ set(VCS_LAUNCHER_COMMON
     model/disc_check.cpp
     model/json.cpp
     "${VCS_ROOT}/src/disc/iso_image.cpp"
+    "${VCS_ROOT}/src/disc/chd_reader.cpp"
 )
 
 if(WIN32)

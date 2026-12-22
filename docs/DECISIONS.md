@@ -1571,3 +1571,11 @@ volk and VMA, on macOS sse2neon). Each replacement was checked against the libra
   / F3 menus; only with a redesign), the Vulkan headers (the API itself), sse2neon (bit-exact SSE on ARM).
 - Cost: ~3,000 lines to keep (most of it the instruction tables), and a recompile prompt once for players (the
   recompiler changed; its output did not, so nothing of the game is rebuilt).
+
+## 2026-12-22 - Translations and .chd discs (the user's request; details Claude's)
+
+- **Translations** are the player's files in `translations/`, laid over the disc in memory (LANGUAGES.md), not built
+  into the project or written into the image: they are other people's work and hold game data. Original stays the
+  default. The setting is listed only when a translation is there; `vcs.ini` keeps a fixed number per language.
+- **CHD** with a reader of our own (C++ and Python), no libchdr: nothing new to download, as with the movies' decoder.
+  Scope: what `chdman createdvd` writes by default.

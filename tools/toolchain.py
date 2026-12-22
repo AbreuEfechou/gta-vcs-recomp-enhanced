@@ -59,7 +59,7 @@ IS_MACOS = platform.system() == "Darwin"
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=_stream is sys.stdout or None)
-ISO_GLOB = "*Vice City Stories*.iso"
+ISO_GLOBS = ("*Vice City Stories*.iso", "*Vice City Stories*.chd")  # in this order
 
 
 def exe(path):
@@ -154,7 +154,7 @@ ROOT_INI = os.path.join(ROOT, "vcs.ini")
 
 def find_iso(given=None):
     """The disc image: `given`, VCS_ISO, iso=... in build/vcs.ini (the one vcs.exe reads) or the repository root's
-    vcs.ini, or a '*Vice City Stories*.iso' in the repository root."""
+    vcs.ini, or a '*Vice City Stories*' .iso or .chd in the repository root."""
     if given:
         if not os.path.isfile(given):
             fail("disc image not found: " + given, "disc_not_found")
@@ -165,10 +165,10 @@ def find_iso(given=None):
         value = ini_value(ini, "iso")
         if value:
             return find_iso(value)
-    found = sorted(glob.glob(os.path.join(ROOT, ISO_GLOB)))
+    found = [p for pattern in ISO_GLOBS for p in sorted(glob.glob(os.path.join(ROOT, pattern)))]
     if found:
         return found[0]
-    fail("no disc image: pass your Vice City Stories (USA) .iso, set VCS_ISO, or put the .iso in the repository root",
+    fail("no disc image: pass your Vice City Stories (USA) .iso, set VCS_ISO, or put the .iso / .chd in the repository root",
          "no_disc")
 
 

@@ -20,6 +20,7 @@ namespace launcher
         constexpr const char *kEventPrefix = "@vcs "; // tools/toolchain.py EVENT_PREFIX
         // what the launcher runs (tools/release.py's self-test makes sure a release has them)
         constexpr const char *kTools[] = {"doctor.py", "build.py", "toolchain.py", "recompile.py", "vcs_disc.py",
+                                          "chd.py",
                                           "setup_vs.py", "backup.py", "report.py", "update.py", "rip_disc.py"};
         constexpr size_t kLogLines = 4000;
 

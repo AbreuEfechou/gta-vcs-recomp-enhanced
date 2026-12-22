@@ -34,3 +34,10 @@ __pycache__/
 /VCSLauncher
 /VCSLauncher.app
 /VCSLauncher.old
+
+# translations the player supplies (other people's work, holding game data): never committed or released
+/translations/
+
+# another install copied here to borrow its compiler and generated code: game data, never committed
+/VCS-R/
+/deps/

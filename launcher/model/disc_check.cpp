@@ -35,20 +35,17 @@ namespace launcher
             return fail("not_found", "file not found: " + pathText(path));
         const std::string ext = lower(pathText(path.extension()));
         if (ext == ".bin" || ext == ".cue" || ext == ".img" || ext == ".mdf" || ext == ".nrg")
-            return fail("not_iso", "this is a " + ext + " image; the game reads .iso files only. Convert it to .iso first "
+            return fail("not_iso", "this is a " + ext + " image; the game reads .iso and .chd files only. Convert it to .iso first "
                                    "(for a PS2 DVD the .bin is usually an ISO already: try renaming it to .iso)");
-        if (ext == ".chd")
-            return fail("not_iso", "this is a .chd; the game reads .iso files only. Convert it with chdman: "
-                                   "chdman extractdvd -i game.chd -o game.iso");
         if (ext == ".cso" || ext == ".zso")
-            return fail("not_iso", "this is a compressed " + ext + "; the game reads .iso files only. Decompress it "
+            return fail("not_iso", "this is a compressed " + ext + "; the game reads .iso and .chd files only. Decompress it "
                                    "first (maxcso --decompress)");
         if (ext == ".zip" || ext == ".7z" || ext == ".rar" || ext == ".gz")
             return fail("not_iso", "this is an archive; extract the .iso from it first (7-Zip can open all of these)");
 
         vcs::IsoImage iso;
         if (!iso.open(path))
-            return fail("not_iso", "not a readable ISO image (" + iso.error() + ")");
+            return fail("not_iso", "not a readable disc image (" + iso.error() + ")");
         vcs::IsoEntry cnf;
         std::string boot;
         if (iso.find("SYSTEM.CNF", cnf) && !cnf.isDirectory && cnf.size < 4096)
@@ -91,7 +88,7 @@ namespace launcher
         std::vector<fs::path> found;
         auto consider = [&](const fs::path &file) {
             std::error_code ec;
-            if (lower(pathText(file.extension())) != ".iso" || !fs::is_regular_file(file, ec))
+            if ((lower(pathText(file.extension())) != ".iso" && lower(pathText(file.extension())) != ".chd") || !fs::is_regular_file(file, ec))
                 return;
             const uintmax_t size = fs::file_size(file, ec);
             if (ec || size < (512ull << 20) || size > (9ull << 30)) // a DVD image (VCS is ~3.5 GB)

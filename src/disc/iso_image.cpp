@@ -1,5 +1,8 @@
 #include "iso_image.h"
 
+#include "chd_reader.h"
+
+#include <algorithm>
 #include <cstring>
 
 #if defined(_WIN32)
@@ -22,6 +25,8 @@ namespace vcs
             return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
         }
     }
+
+    IsoImage::IsoImage() = default;
 
     IsoImage::~IsoImage()
     {
@@ -94,7 +99,7 @@ namespace vcs
         m_file = file;
         m_mapping = mapping;
         m_data = static_cast<const uint8_t *>(view);
-        m_size = static_cast<uint64_t>(size.QuadPart);
+        m_mappedSize = static_cast<uint64_t>(size.QuadPart);
 #else
         int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0)
@@ -112,16 +117,29 @@ namespace vcs
             return false;
         }
         m_data = static_cast<const uint8_t *>(view);
-        m_size = static_cast<uint64_t>(st.st_size);
+        m_mappedSize = static_cast<uint64_t>(st.st_size);
 #endif
 
-        if (m_size < 17 * kSectorSize)
+        m_imageSize = m_mappedSize;
+        if (ChdReader::isChd(m_data, m_mappedSize))
         {
-            m_error = "image too small";
+            m_chd = std::make_unique<ChdReader>();
+            if (!m_chd->open(m_data, m_mappedSize, m_error))
+            {
+                close();
+                return false;
+            }
+            m_imageSize = m_chd->logicalSize();
+        }
+        m_size = m_imageSize;
+
+        uint8_t pvd[kSectorSize];
+        if (m_size < 17 * kSectorSize || !readImage(16ull * kSectorSize, sizeof(pvd), pvd))
+        {
+            m_error = "image too small or unreadable";
             close();
             return false;
         }
-        const uint8_t *pvd = m_data + 16 * kSectorSize;
         if (pvd[0] != 1 || std::memcmp(pvd + 1, "CD001", 5) != 0)
         {
             m_error = "not an ISO 9660 image";
@@ -139,12 +157,19 @@ namespace vcs
 
     bool IsoImage::indexDirectory(uint32_t lba, uint32_t size, const std::string &prefix, int depth)
     {
-        if (depth > 16 || uint64_t(lba) * kSectorSize + size > m_size)
+        const uint64_t start = uint64_t(lba) * kSectorSize;
+        if (depth > 16 || size > (16u << 20) || start + size > m_imageSize)
         {
             m_error = "corrupt directory tree";
             return false;
         }
-        const uint8_t *dir = m_data + uint64_t(lba) * kSectorSize;
+        std::vector<uint8_t> bytes((size_t(size) + kSectorSize - 1) / kSectorSize * kSectorSize);
+        if (!readImage(start, bytes.size(), bytes.data()))
+        {
+            m_error = "cannot read a directory of the disc";
+            return false;
+        }
+        const uint8_t *dir = bytes.data();
         Children &kids = m_children[normalizePath(prefix)];
         uint32_t pos = 0;
         while (pos < size)
@@ -157,6 +182,7 @@ namespace vcs
                 continue;
             }
             const uint8_t *rec = dir + pos;
+            const uint64_t record = start + pos;
             pos += length;
             const uint8_t nameLen = rec[32];
             if (nameLen == 1 && (rec[33] == 0 || rec[33] == 1))
@@ -167,6 +193,7 @@ namespace vcs
             if (const size_t semi = name.find(';'); semi != std::string::npos)
                 name.resize(semi);
             IsoEntry entry;
+            entry.record = record;
             entry.lba = le32(rec + 2);
             entry.size = le32(rec + 10);
             entry.isDirectory = (rec[25] & 2) != 0;
@@ -199,13 +226,17 @@ namespace vcs
 #else
         if (m_data)
         {
-            munmap(const_cast<uint8_t *>(m_data), m_size);
+            munmap(const_cast<uint8_t *>(m_data), m_mappedSize);
         }
 #endif
         m_data = nullptr;
         m_mapping = nullptr;
         m_file = nullptr;
         m_size = 0;
+        m_imageSize = 0;
+        m_mappedSize = 0;
+        m_chd.reset();
+        m_overlays.clear();
         m_entries.clear();
         m_children.clear();
     }
@@ -227,22 +258,51 @@ namespace vcs
         return true;
     }
 
-    bool IsoImage::readBytes(uint64_t offset, size_t byteCount, void *dst) const
+    bool IsoImage::readImage(uint64_t offset, size_t byteCount, void *dst) const
     {
-        if (!m_data || offset >= m_size)
+        if (!m_data || offset >= m_imageSize)
         {
             std::memset(dst, 0, byteCount);
             return false;
         }
-        const uint64_t available = m_size - offset;
+        const uint64_t available = m_imageSize - offset;
         const size_t n = available < byteCount ? static_cast<size_t>(available) : byteCount;
-        std::memcpy(dst, m_data + offset, n);
+        bool ok = true;
+        if (m_chd)
+        {
+            ok = m_chd->read(offset, n, dst);
+            if (!ok)
+                std::memset(dst, 0, n);
+        }
+        else
+            std::memcpy(dst, m_data + offset, n);
         if (n < byteCount)
         {
             std::memset(static_cast<uint8_t *>(dst) + n, 0, byteCount - n);
             return false;
         }
-        return true;
+        return ok;
+    }
+
+    bool IsoImage::readBytes(uint64_t offset, size_t byteCount, void *dst) const
+    {
+        if (m_overlays.empty())
+            return readImage(offset, byteCount, dst);
+        uint8_t *out = static_cast<uint8_t *>(dst);
+        const uint64_t end = offset + byteCount;
+        bool ok = m_data && end <= m_size;
+        // the disc's own bytes where it has any, then the replaced ones over them
+        const size_t real = offset < m_imageSize ? static_cast<size_t>(std::min<uint64_t>(byteCount, m_imageSize - offset)) : 0;
+        if (real)
+            ok = readImage(offset, real, out) && ok;
+        std::memset(out + real, 0, byteCount - real);
+        for (const Overlay &o : m_overlays)
+        {
+            const uint64_t from = std::max(offset, o.offset), to = std::min<uint64_t>(end, o.offset + o.bytes.size());
+            if (from < to)
+                std::memcpy(out + (from - offset), o.bytes.data() + (from - o.offset), static_cast<size_t>(to - from));
+        }
+        return ok;
     }
 
     bool IsoImage::readSectors(uint32_t lba, uint32_t count, void *dst) const
@@ -250,9 +310,54 @@ namespace vcs
         return readBytes(uint64_t(lba) * kSectorSize, size_t(count) * kSectorSize, dst);
     }
 
-    const uint8_t *IsoImage::sectorPtr(uint32_t lba) const
+    void IsoImage::overlay(uint64_t offset, std::vector<uint8_t> bytes)
     {
-        const uint64_t offset = uint64_t(lba) * kSectorSize;
-        return (m_data && offset < m_size) ? m_data + offset : nullptr;
+        m_overlays.push_back({offset, std::move(bytes)});
+    }
+
+    bool IsoImage::replaceFile(std::string_view path, std::vector<uint8_t> data)
+    {
+        const std::string key = normalizePath(path);
+        const auto it = m_entries.find(key);
+        if (it == m_entries.end() || it->second.isDirectory || data.size() > 0x7FFFFFFFu)
+            return false;
+        IsoEntry &entry = it->second;
+        const auto sectors = [](uint64_t bytes) { return (bytes + kSectorSize - 1) / kSectorSize; };
+        const uint32_t size = static_cast<uint32_t>(data.size());
+        const uint64_t needed = sectors(size), had = sectors(entry.size);
+        uint32_t lba = entry.lba;
+        if (needed > had)
+        {
+            lba = totalSectors();
+            m_size = (uint64_t(lba) + needed) * kSectorSize;
+            // the volume's size in the primary volume descriptor, both byte orders
+            std::vector<uint8_t> volume(8);
+            const uint32_t total = totalSectors();
+            for (int i = 0; i < 4; ++i)
+                volume[i] = volume[7 - i] = static_cast<uint8_t>(total >> (8 * i));
+            overlay(16ull * kSectorSize + 80, std::move(volume));
+        }
+        data.resize(static_cast<size_t>(std::max(needed, had) * kSectorSize), 0);
+        overlay(uint64_t(lba) * kSectorSize, std::move(data));
+
+        // ISO 9660 directory record: +2 the sector, +10 the size, each little then big endian
+        std::vector<uint8_t> record(16);
+        for (int i = 0; i < 4; ++i)
+        {
+            record[i] = record[7 - i] = static_cast<uint8_t>(lba >> (8 * i));
+            record[8 + i] = record[15 - i] = static_cast<uint8_t>(size >> (8 * i));
+        }
+        overlay(entry.record + 2, std::move(record));
+        entry.lba = lba;
+        entry.size = size;
+
+        const size_t slash = key.rfind('/');
+        const std::string parent = slash == std::string::npos ? std::string() : key.substr(0, slash);
+        const std::string leaf = slash == std::string::npos ? key : key.substr(slash + 1);
+        if (auto kids = m_children.find(parent); kids != m_children.end())
+            for (auto &[name, child] : kids->second)
+                if (normalizePath(name) == leaf)
+                    child = entry;
+        return true;
     }
 }

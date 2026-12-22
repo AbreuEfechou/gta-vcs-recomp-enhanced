@@ -3,10 +3,10 @@
 // Finds the user's disc image, checks it holds the supported executable,
 // maps it as cdrom0: and boots the recompiled game.
 //
-//   vcs.exe [path\to\Grand Theft Auto - Vice City Stories (USA).iso]
+//   vcs.exe [path\to\Grand Theft Auto - Vice City Stories (USA).iso | .chd]
 //
 // Without an argument it uses "iso=" from vcs.ini next to the exe, then the
-// first *.iso in the exe's folder or the current folder.
+// first *.iso, else *.chd, in the exe's folder or the current folder.
 #include "ps2_runtime.h"
 #include "runtime/gs/gs_hw.h"
 #include "runtime/ps2_disc_image.h"
@@ -20,6 +20,7 @@
 #include "debug/selftest.h"
 #include "debug/watchdog.h"
 #include "disc/iso_image.h"
+#include "disc/language_pack.h"
 #include "disc/vcs_disc_id.h"
 #include "game/vcs_display.h"
 #include "game/vcs_driveby.h"
@@ -165,6 +166,16 @@ namespace
         if (const char *home = std::getenv("HOME"))
             return fs::path(home) / ".local/share/VCSRecomp";
         return exeDirectory() / "userdata";
+    }
+
+    // The translations the player supplies (disc/language_pack.h): translations/ in the data folder, next to vcs.exe,
+    // and in the folder above it (the source folder of a build).
+    const std::vector<vcs::LanguagePack> &languagePacks()
+    {
+        static const std::vector<vcs::LanguagePack> packs = vcs::findLanguagePacks(
+            {dataDirectory() / "translations", exeDirectory() / "translations",
+             exeDirectory().parent_path() / "translations"});
+        return packs;
     }
 
     fs::path isoFromIni(const fs::path &ini)
@@ -633,6 +644,26 @@ namespace
         s.onChange = [](int v) { vcs::setSkipIntroMovies(v != 0); };
         settings::add(s);
 
+        // only when a translation is there; Original is the default (the choice needs the disc's files, so a restart)
+        if (!languagePacks().empty())
+        {
+            s = {};
+            s.key = "game.language";
+            s.page = "Game";
+            s.section = "Language";
+            s.label = "Game language";
+            s.help = "The language of the game's text and loading screens, from the translations in the translations "
+                     "folder. This menu stays in English.";
+            s.type = Type::Choice;
+            s.choices = {{"English (original)", 0}};
+            for (const vcs::LanguagePack &pack : languagePacks())
+                s.choices.push_back({pack.name, pack.id});
+            s.defaultValue = 0;
+            s.apply = Apply::Restart;
+            s.env = "VCS_LANGUAGE";
+            settings::add(s);
+        }
+
         s = {};
         s.key = "game.background";
         s.page = "Game";
@@ -796,6 +827,7 @@ namespace
 
     fs::path firstIsoIn(const fs::path &dir)
     {
+        fs::path chd;
         std::error_code ec;
         for (const auto &entry : fs::directory_iterator(dir, ec))
         {
@@ -804,8 +836,10 @@ namespace
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (entry.is_regular_file() && ext == ".iso")
                 return entry.path();
+            if (entry.is_regular_file() && ext == ".chd" && chd.empty())
+                chd = entry.path();
         }
-        return {};
+        return chd;
     }
 
     fs::path locateIso(int argc, char *argv[])
@@ -884,6 +918,12 @@ int main(int argc, char *argv[])
             std::cerr << "Cannot read disc image " << isoPath.string() << ": " << iso.error() << std::endl;
             return vcs::disc::kExitDiscUnreadable;
         }
+
+        if (const int language = settings::value("game.language"))
+            for (const vcs::LanguagePack &pack : languagePacks())
+                if (pack.id == language)
+                    std::cout << "[language] " << pack.name << ": " << vcs::applyLanguagePack(iso, pack)
+                              << " files of the disc replaced" << std::endl;
 
         const fs::path data = dataDirectory();
         const fs::path elfPath = data / "cache" / kElfName;

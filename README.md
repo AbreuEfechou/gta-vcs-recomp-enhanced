@@ -4,7 +4,7 @@ A native **Windows and Linux** port of **Grand Theft Auto: Vice City Stories** (
 recompiling the game's PS2 executable into C++. Both are built from the same source and run natively: Direct3D 11 on
 Windows, Vulkan on Linux.
 
-**This repository contains no game code or game data.** You need your own copy of the game as an `.iso`.
+**This repository contains no game code or game data.** You need your own copy of the game as an `.iso` or a `.chd` of it (`chdman createdvd`). Other languages: [docs/LANGUAGES.md](docs/LANGUAGES.md).
 The build reads the executable from your disc, and the finished game reads everything else from it while it runs.
 
 Status: in development. See [docs/PROGRESS.md](docs/PROGRESS.md) for what works, and [docs/LINUX.md](docs/LINUX.md)

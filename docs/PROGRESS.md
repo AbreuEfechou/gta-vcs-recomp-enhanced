@@ -1387,3 +1387,11 @@ Python scripts still usable on their own. docs/LAUNCHER.md has the whole of it; 
 | `python tools/sendkey.py Return`, `python tools/screenshot.py f.png` | key press / screenshot (control channel if open, else the window) |
 | `python tools/eedis.py <elf> <addr or name>` | EE disassembly with function names |
 | `python tools/minidbg.py <exe> <iso>` | catch fail-fast crashes with a stack |
+
+## Languages and disc formats (2026-12-22)
+
+- [x] PT-BR translation over the disc (LANGUAGES.md), with its button-prompt phrases
+- [x] `.chd` discs: game, build tools, launcher (DISC.md)
+- [x] Seen in the running game from the .chd with PT-BR (hidden run): legal screen, pause menu with accents, F2 page.
+      Control texts: the 244 `C<n><ACTION>` give the same icons as English's (three as one two-way icon)
+- [ ] A help message with keyboard / Xbox icons seen on screen; a mission's dialogue
