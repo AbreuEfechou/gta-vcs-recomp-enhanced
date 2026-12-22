@@ -1394,4 +1394,7 @@ Python scripts still usable on their own. docs/LAUNCHER.md has the whole of it; 
 - [x] `.chd` discs: game, build tools, launcher (DISC.md)
 - [x] Seen in the running game from the .chd with PT-BR (hidden run): legal screen, pause menu with accents, F2 page.
       Control texts: the 244 `C<n><ACTION>` give the same icons as English's (three as one two-way icon)
-- [ ] A help message with keyboard / Xbox icons seen on screen; a mission's dialogue
+- [x] A help message ("Pressione X para acelerar.") and a mission objective on screen; the ThinLTO build boots from
+      the .chd with PT-BR
+- [ ] A help message with keyboard / Xbox icons seen on screen; a mission's dialogue; sound; hitches from CHD
+      decoding while streaming
