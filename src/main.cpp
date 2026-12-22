@@ -777,6 +777,18 @@ namespace
         settings::add(s);
 
         s = {};
+        s.key = "game.quit"; // upstream GitHub issue 151
+        s.page = "Game";
+        s.section = "Exit";
+        s.label = "Quit game";
+        s.help = "Closes the game, as closing the window does. Progress since the last save is lost.";
+        s.type = Type::Action;
+        s.button = "Quit";
+        s.confirm = true;
+        s.onChange = [](int) { platform::requestQuit(); };
+        settings::add(s);
+
+        s = {};
         s.key = "advanced.reset_all";
         s.page = "Advanced";
         s.section = "Reset";

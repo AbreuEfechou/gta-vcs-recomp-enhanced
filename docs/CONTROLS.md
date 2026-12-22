@@ -216,3 +216,9 @@ the shots sent down the camera line so far). `--control` (`PS2X_CONTROL=1`) open
 ignores physical input with the window shown. Injected keys go through the bindings like physical ones:
 `tools/controls_check.py` checks them (also a `regress.py` step). `VCS_INPUT_MAP=0` falls back to the runtime's fixed
 built-in mapping (`ps2_pad.cpp`, the old defaults).
+
+## Quit, horn and wheel (2026-12-22)
+
+- **Quit game**: F2 > Game > Exit, with a confirmation.
+- **Police sirens**: a tap on the horn switches them at any frame rate (game-internals.md 12e).
+- **Mouse wheel**: one change per whole notch; a fine-grained wheel's partial turns are added up first.

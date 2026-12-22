@@ -34,7 +34,7 @@ namespace platform
     namespace
     {
         SDL_Window *g_window = nullptr;
-        bool g_quit = false;
+        std::atomic<bool> g_quit{false};
         bool g_imgui = false;
         uint64_t g_nextFrameNs = 0;
         std::atomic<uint64_t> g_framePeriodNs{1000000000ull / 60u}; // setFrameRate
@@ -93,6 +93,7 @@ namespace platform
             bool down = false;
         };
         WheelPulses g_wheel[2]; // up, down
+        float g_wheelTurn = 0.0f; // turned, short of a whole notch
         constexpr uint64_t kWheelHalfNs = 50000000ull;
 
         // vibration (gamepadRumble): wanted motor levels 0..65535, applied by pumpEvents
@@ -560,7 +561,13 @@ namespace platform
             case SDL_EVENT_MOUSE_WHEEL:
             {
                 const float y = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
-                const int notches = static_cast<int>(y > 0.0f ? std::ceil(y - 0.01f) : std::floor(y + 0.01f));
+                // whole notches of the sum: a fine-grained wheel sends one notch in parts, and rounding each part up
+                // made a notch two changes (two radio stations)
+                if (y * g_wheelTurn < 0.0f)
+                    g_wheelTurn = 0.0f;
+                g_wheelTurn += y;
+                const int notches = static_cast<int>(g_wheelTurn + (g_wheelTurn > 0.0f ? 0.01f : -0.01f));
+                g_wheelTurn -= static_cast<float>(notches);
                 if (notches != 0)
                 {
                     WheelPulses &p = g_wheel[notches > 0 ? 0 : 1];
@@ -686,6 +693,7 @@ namespace platform
     int64_t inputSnapshotNs() { return g_snapshotNs.load(std::memory_order_acquire); }
 
     bool quitRequested() { return g_quit; }
+    void requestQuit() { g_quit = true; }
 
     void beginFrame()
     {

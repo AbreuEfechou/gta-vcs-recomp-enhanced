@@ -12,6 +12,7 @@
 #include "game/vcs_frontend.h"
 #include "platform/platform.h"
 #include "ps2_runtime.h"
+#include "ps2_runtime_macros.h"
 #include "runtime/ps2_audio_out.h"
 #include "runtime/ps2_control.h"
 #include "runtime/ps2_pad.h"
@@ -1092,9 +1093,72 @@ namespace vcs::input
         settings::add(s);
     }
 
+    namespace
+    {
+        // Police sirens above 30 fps (upstream GitHub issue 209; game-internals.md 12e). CPad 0 keeps GetHorn() of the
+        // last 8 pad updates, one a game frame (+0x9A, the newest at +0xA2), and CAutomobile::ProcessControl
+        // (0x13E5E8..0x13E6D4) switches the siren when the horn was released and was not yet held 7 updates ago: a press
+        // of up to 6 frames - 200 ms at 30 fps, 50 ms at 120. Above 30 fps the history the game reads is one sampled at
+        // 30 Hz, rebuilt just before it reads it (its siren test, FUN_003E9768); at 30 fps and below nothing is touched.
+        constexpr uint32_t kUsesSiren = 0x003E9768u;
+        constexpr uint32_t kUsesSirenFromHorn = 0x0013E5E0u; // ... returning to the horn code
+        constexpr uint32_t kHornHistory = 0x9Au, kHornIndex = 0xA2u;
+        constexpr uint32_t kTimeStep = 0x004CD110u; // CTimer::ms_fTimeStep (1.0 = 1/50 s)
+        constexpr float kPs2Step = 50.0f / 30.0f;
+        PS2Runtime::RecompiledFunction g_origUsesSiren = nullptr;
+
+        struct HornHistory
+        {
+            uint8_t sample[8] = {}; // [0] the newest 30 Hz sample
+            bool held = false;      // the horn since that sample
+            float time = 0.0f;      // ... and the game time, in time steps
+            uint32_t frame = 0;
+        } g_horn;
+
+        void resampleHorn()
+        {
+            float step;
+            std::memcpy(&step, g_rdram + kTimeStep, 4);
+            const uint32_t frame = rd32(kFrameCounter);
+            if (!(step > 0.0f) || step >= kPs2Step - 0.05f || frame == g_horn.frame)
+                return;
+            if (frame != g_horn.frame + 1u)
+                g_horn = {}; // not read last frame: on foot, a pause, a load
+            g_horn.frame = frame;
+            uint8_t *history = g_rdram + kPad0 + kHornHistory;
+            const uint32_t at = g_rdram[kPad0 + kHornIndex] & 7u;
+            g_horn.held = g_horn.held || history[at] != 0;
+            g_horn.time += step;
+            const bool advance = g_horn.time >= kPs2Step - 0.05f;
+            if (advance)
+            {
+                std::memmove(g_horn.sample + 1, g_horn.sample, 7);
+                g_horn.sample[0] = g_horn.held;
+                g_horn.held = false;
+                g_horn.time = std::max(0.0f, g_horn.time - kPs2Step);
+            }
+            for (uint32_t k = 0; k < 8; ++k)
+                history[(at - k) & 7u] = g_horn.sample[k];
+            // between samples no press or release is new, so a release switches the siren once
+            if (!advance)
+                history[(at - 1u) & 7u] = g_horn.sample[0];
+        }
+
+        PS2_GUEST_CC void usesSirenHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (getRegU32(ctx, 31) == kUsesSirenFromHorn)
+                resampleHorn();
+            g_origUsesSiren(rdram, ctx, runtime);
+        }
+    }
+
     void install(PS2Runtime &runtime)
     {
         g_rdram = runtime.memory().getRDRAM();
+        g_origUsesSiren = runtime.lookupFunction(kUsesSiren);
+        const char *siren = std::getenv("VCS_SIREN_FIX"); // 0: the game's own history (A/B)
+        if (g_origUsesSiren && !(siren && siren[0] == '0'))
+            runtime.registerFunction(kUsesSiren, &usesSirenHook);
         const char *env = std::getenv("VCS_INPUT_MAP");
         g_enabled = !(env && env[0] == '0');
         rebuild();

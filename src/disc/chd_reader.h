@@ -38,7 +38,8 @@ namespace vcs
 
         bool readMap(uint64_t mapOffset, std::string &error);
         bool decodeHunk(uint32_t index, uint8_t *out) const;
-        const uint8_t *cachedHunk(uint32_t index) const; // null if it doesn't decode; m_mutex held
+        const uint8_t *cachedHunk(uint32_t index) const;       // null if not cached; m_mutex held
+        void keepHunk(uint32_t index, const uint8_t *data) const; // m_mutex held
 
         const uint8_t *m_file = nullptr;
         uint64_t m_fileSize = 0;

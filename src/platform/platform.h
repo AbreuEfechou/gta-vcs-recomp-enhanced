@@ -175,7 +175,8 @@ namespace platform
     // When the input snapshot the queries read was taken (std::chrono::steady_clock, ns): the start of a frame's input
     // delay (any thread).
     int64_t inputSnapshotNs();
-    bool quitRequested(); // window closed
+    bool quitRequested(); // window closed, or requestQuit
+    void requestQuit();   // the menu's "Quit game" (any thread)
     void beginFrame();
     void endUiFrame();
     void waitNextFrame();

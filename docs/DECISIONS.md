@@ -1610,3 +1610,21 @@ sentence. A file next to vcs.exe was the other way to mod the joiners; GXT keys 
   such source change) is unblocked by removing the two cache entries or the build folder (docs/LINUX.md).
 - What would change it: SDL keying its probe on the glibc version itself, or the minimum glibc rising to 2.45.
 - Cost: two extra try_compiles per configure on Linux (about 0.3 s).
+
+## 2026-12-22 - Upstream pull requests and issues taken into this branch (the user's request)
+
+- Cherry-picked, with their authors kept: #248 (out-of-bounds read in `GS::submitPackedKick`), #181 (button prompts
+  with any translation, by the GXT key), #203 (the sky out of the native HUD layer), #214 (RADV crash) and #226 (stale
+  SDL probe). #227 fixes the same crash as #214 by requiring the feature on every GPU; #214 touches RADV only.
+- Left out: #201 (CHD through libchdr - this branch has its own reader), #224 (file overlays - the language packs cover
+  translations), the macOS pull requests (nothing here to test them on), the large features (#183 GPS route, #184
+  quick save: worth their own review).
+- Fixed here: police sirens above 30 fps (#209), one wheel notch changing two radio stations or weapons (#163, not
+  reproduced here: the likely cause was rounding up the parts of a fine-grained wheel's notch), "Quit game" in the F2
+  menu (#151).
+
+## 2026-12-22 - CHD hunks decoded in parallel (the user's request: a lighter game)
+
+The reader decoded one hunk at a time under its lock, so a streaming burst ran on one core and held up every other
+reader (the sound). Large reads now use up to 4 threads (a quarter of the machine at most), spawned per read: the
+decode takes milliseconds, the threads microseconds. No read-ahead: not measured to be needed.

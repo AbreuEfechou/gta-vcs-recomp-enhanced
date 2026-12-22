@@ -974,3 +974,13 @@ Retina window. `tools/bench.py` from a new game (this Mac has no Fort Baxter car
   original sign-extends the handler's byte result after `jalr` - the tail call skips that, so it needs a return through
   the original's tail (0x256164) or proof that every handler returns a clean byte.
 - Playtest missions above 100 fps; sprint at 1/240 s (-11%).
+
+## CHD reading and a low-power machine (2026-12-22)
+
+- `ChdReader::read` decodes outside the cache's lock and on up to 4 threads for large reads. The whole disc read in
+  512-sector pieces: 86 -> 167 MB/s, same SHA-1 as the CHD's header. A tour of 16 teleports in the game (`[stream]`
+  lines, `VCS_STREAM_LOG=1`): 488 -> 247 ms spent reading 21 MB, the worst 5 s window 253 -> 120 ms.
+- Ryzen 7 5700U with its Radeon graphics, ThinLTO + PGO, 1x, 60 fps cap, other programs open: `tools/bench.py` (new
+  game, no card copy) 59.0-60.0 fps at all six points; the game thread 4.9-8.2 ms a frame. The same game built with
+  `--quick` ran at 22-27 fps in places: measure and play with `--opt pgo` or `lto`.
+- Standing still at 60 fps the game uses about 1.1 cores (not looked into).

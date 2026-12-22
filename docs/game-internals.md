@@ -3078,6 +3078,18 @@ probes in the game (rig, `worlddetail`).
   about 9-10 -> 10-13 - the spawn spots stay the limit. With peds at 300% the random cars standing there fell to 0-5
   in one probe (cause not found; the heap was not it).
 
+### 12e. The horn and police sirens (2026-12-22, upstream GitHub issue 209)
+
+- `FUN_00285e08` = CPad::GetHorn (CPad +0x92 picks the button: L3, L1, down, left stick up). `FUN_002843d8`
+  (CPad::Update) stores it once per update in an 8-byte history at CPad +0x9A, the index at +0xA2.
+- `CAutomobile::ProcessControl` (0x13E5E8..0x13E6D4, after its siren test `FUN_003e9768`, returning to 0x13E5E0) reads
+  the history: horn up, held one update before and not held 7 updates before switches the siren (bit 0x200000 of
+  vehicle +0x268). So only a press of up to 6 frames switches it: 200 ms at 30 fps, 100 ms at 60, 50 ms at 120.
+- The port resamples the history at 30 Hz of game time just before that read (`src/game/vcs_input.cpp`,
+  `resampleHorn`); at 30 fps and below nothing is touched. `VCS_SIREN_FIX=0` keeps the game's own history.
+- Checked in the game at 60 fps with a VCPD Cruiser and 150 ms presses (`trainer spawn 207`, `press c`): without the
+  fix the siren never switched; with it each press switched it.
+
 ## 13. Open questions / next research targets
 
 - Main loop, frame limiter, CTimer (section 4) - milestone 4 (60 fps).

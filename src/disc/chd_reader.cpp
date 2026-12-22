@@ -2,6 +2,8 @@
 // RFC 1951, FLAC is RFC 9639.
 #include "chd_reader.h"
 
+#include <thread>
+#include <atomic>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -23,6 +25,7 @@ namespace vcs
             kParent0 = 12, kParent1 = 13
         };
         constexpr size_t kCacheHunks = 2048;
+        constexpr size_t kDecodeThreads = 4;
 
         uint64_t be(const uint8_t *p, int bytes)
         {
@@ -973,11 +976,17 @@ namespace vcs
 
     const uint8_t *ChdReader::cachedHunk(uint32_t index) const
     {
-        if (auto it = m_cached.find(index); it != m_cached.end())
-        {
-            m_cache.splice(m_cache.begin(), m_cache, it->second);
-            return it->second->second.data();
-        }
+        const auto it = m_cached.find(index);
+        if (it == m_cached.end())
+            return nullptr;
+        m_cache.splice(m_cache.begin(), m_cache, it->second);
+        return it->second->second.data();
+    }
+
+    void ChdReader::keepHunk(uint32_t index, const uint8_t *data) const
+    {
+        if (m_cached.count(index)) // another thread decoded it meanwhile
+            return;
         std::vector<uint8_t> bytes;
         if (m_cache.size() >= kCacheHunks)
         {
@@ -985,35 +994,71 @@ namespace vcs
             m_cached.erase(m_cache.back().first);
             m_cache.pop_back();
         }
-        bytes.resize(m_hunkBytes);
-        if (!decodeHunk(index, bytes.data()))
-        {
-            std::fprintf(stderr, "[chd] hunk %u does not decode: a damaged CHD? (chdman verify)\n", index);
-            return nullptr;
-        }
+        bytes.assign(data, data + m_hunkBytes);
         m_cache.emplace_front(index, std::move(bytes));
         m_cached[index] = m_cache.begin();
-        return m_cache.front().second.data();
     }
 
+    // The cached part of a read is copied under the lock; the rest is decoded outside it (a small read of another thread,
+    // the sound's, does not wait for a large one) and on several threads when there is enough of it: LZMA on one core
+    // was about 20 MB/s, which the game's streaming bursts and loading screens waited for.
     bool ChdReader::read(uint64_t offset, size_t byteCount, void *dst) const
     {
         if (offset > m_logical || byteCount > m_logical - offset)
             return false;
+        if (!byteCount)
+            return true;
         uint8_t *out = static_cast<uint8_t *>(dst);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        while (byteCount)
+        const uint64_t end = offset + byteCount;
+        // hunk `index`'s part of the request
+        auto give = [&](uint32_t index, const uint8_t *hunk) {
+            const uint64_t start = static_cast<uint64_t>(index) * m_hunkBytes;
+            const uint64_t from = std::max(start, offset), to = std::min<uint64_t>(start + m_hunkBytes, end);
+            std::memcpy(out + (from - offset), hunk + (from - start), static_cast<size_t>(to - from));
+        };
+
+        std::vector<uint32_t> missing;
         {
-            const uint32_t index = static_cast<uint32_t>(offset / m_hunkBytes);
-            const size_t at = static_cast<size_t>(offset % m_hunkBytes);
-            const size_t n = std::min<size_t>(byteCount, m_hunkBytes - at);
-            const uint8_t *hunk = cachedHunk(index);
-            if (!hunk)
-                return false;
-            std::memcpy(out, hunk + at, n);
-            out += n;
-            offset += n;
-            byteCount -= n;
+            std::lock_guard<std::mutex> lock(m_mutex);
+            const uint32_t last = static_cast<uint32_t>((end - 1) / m_hunkBytes);
+            for (uint32_t index = static_cast<uint32_t>(offset / m_hunkBytes); index <= last; ++index)
+                if (const uint8_t *hunk = cachedHunk(index))
+                    give(index, hunk);
+                else
+                    missing.push_back(index);
+        }
+        if (missing.empty())
+            return true;
+
+        std::vector<uint8_t> decoded(missing.size() * m_hunkBytes);
+        std::atomic<size_t> next{0};
+        std::atomic<bool> ok{true};
+        auto work = [&] {
+            for (size_t i = next++; i < missing.size() && ok; i = next++)
+                if (!decodeHunk(missing[i], decoded.data() + i * m_hunkBytes))
+                {
+                    std::fprintf(stderr, "[chd] hunk %u does not decode: a damaged CHD? (chdman verify)\n", missing[i]);
+                    ok = false;
+                }
+        };
+        // one helper per 8 hunks (32 KB), a quarter of the machine at most: the game's own threads keep their cores
+        const size_t threads = std::min<size_t>({missing.size() / 8, kDecodeThreads, std::thread::hardware_concurrency() / 4});
+        std::vector<std::thread> helpers;
+        for (size_t i = 1; i < threads; ++i)
+            helpers.emplace_back(work);
+        work();
+        for (std::thread &t : helpers)
+            t.join();
+        if (!ok)
+            return false;
+
+        std::lock_guard<std::mutex> lock(m_mutex);
+        for (size_t i = 0; i < missing.size(); ++i)
+        {
+            give(missing[i], decoded.data() + i * m_hunkBytes);
+            // a read far larger than the cache would only push everything out
+            if (missing.size() - i <= kCacheHunks)
+                keepHunk(missing[i], decoded.data() + i * m_hunkBytes);
         }
         return true;
     }
