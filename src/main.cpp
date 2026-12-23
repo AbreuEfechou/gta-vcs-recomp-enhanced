@@ -65,6 +65,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <io.h>
 #endif
 
 #if defined(PS2X_PGO_GEN)
@@ -507,11 +508,12 @@ namespace
         s.page = "Graphics";
         s.section = "Image quality";
         s.label = "Internal resolution";
-        s.help = "Renders the game at a multiple of 640x448 (in widescreen as many times wider as the view: 1x at 16:9 "
-                 "is 853x448), or at the window's own resolution (sharpest; the effects keep the original's look). "
-                 "Costs GPU time.";
+        s.help = "The height the 3D picture is rendered at. PS2 is the lightest (640x448; in widescreen as many times "
+                 "wider as the view). 720p to 1440p never go above the screen. Native is the screen's own resolution "
+                 "(sharpest; the effects keep the original's look). Higher costs GPU time.";
         s.type = Type::Choice;
-        s.choices = {{"1x (original)", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}, {"6x", 6}, {"8x", 8}, {"Match window", 0}};
+        s.choices = {{"PS2 (1x, original)", 1}, {"720p", 720}, {"900p", 900}, {"1080p", 1080}, {"1440p", 1440},
+                     {"Native (screen)", 0}, {"2x", 2}, {"3x", 3}, {"4x", 4}, {"6x", 6}, {"8x", 8}};
         s.defaultValue = 1;
         s.apply = Apply::Restart;
         s.env = "PS2X_HW_SCALE";
@@ -789,6 +791,19 @@ namespace
         settings::add(s);
 
         s = {};
+        s.key = "advanced.console";
+        s.page = "Advanced";
+        s.section = "Diagnostics";
+        s.label = "Console window";
+        s.help = "A text window with the game's messages beside the game. Off, they are written to vcs.log next to "
+                 "vcs.exe. Windows only.";
+        s.type = Type::Toggle;
+        s.defaultValue = 0;
+        s.apply = Apply::Restart;
+        s.env = "VCS_CONSOLE";
+        settings::add(s);
+
+        s = {};
         s.key = "advanced.reset_all";
         s.page = "Advanced";
         s.section = "Reset";
@@ -898,6 +913,51 @@ namespace
     }
 }
 
+namespace
+{
+    bool g_outputGiven = true; // stdout / stderr lead somewhere the caller chose (the launcher, the tools, a redirect)
+
+    // vcs.exe is a window program: started on its own it has no console. Its messages then go to vcs.log next to it,
+    // or to a console window of its own when the player asks for one (Advanced > Console window).
+    void openOutput(bool console)
+    {
+#if defined(_WIN32)
+        const HANDLE given = GetStdHandle(STD_ERROR_HANDLE);
+        g_outputGiven = given && given != INVALID_HANDLE_VALUE && GetFileType(given) != FILE_TYPE_UNKNOWN;
+        if (g_outputGiven)
+            return;
+        FILE *stream = nullptr;
+        if (console && (AttachConsole(ATTACH_PARENT_PROCESS) || AllocConsole()))
+        {
+            SetConsoleOutputCP(CP_UTF8);
+            freopen_s(&stream, "CONOUT$", "w", stderr);
+            freopen_s(&stream, "CONOUT$", "w", stdout);
+        }
+        else
+        {
+            const std::wstring log = (exeDirectory() / "vcs.log").wstring();
+            if (_wfreopen_s(&stream, log.c_str(), L"w", stderr) != 0 || _wfreopen_s(&stream, L"NUL", L"w", stdout) != 0)
+                return;
+            _dup2(_fileno(stderr), _fileno(stdout)); // one file, in the order written
+        }
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+#else
+        (void)console;
+#endif
+    }
+
+    // an error that stops the start: with no console or redirect the player would see nothing at all
+    void startupError(const std::string &text)
+    {
+        std::cerr << text << std::endl;
+#if defined(_WIN32)
+        if (!g_outputGiven && !ps2control::hiddenMode())
+            MessageBoxW(nullptr, fs::u8path(text).wstring().c_str(), L"GTA: Vice City Stories", MB_OK | MB_ICONERROR);
+#endif
+    }
+}
+
 int main(int argc, char *argv[])
 {
     vcs::installCrashHandlers();
@@ -914,20 +974,20 @@ int main(int argc, char *argv[])
         if (const char *keep = std::getenv("VCS_KEEP_SETTINGS"); ps2control::hiddenMode() || (keep && keep[0] == '1'))
             settings::keepFile();
         settings::applyAll();
+        openOutput(settings::value("advanced.console") != 0);
         restoreWindowPlacement();
         const fs::path isoPath = locateIso(argc, argv);
         if (isoPath.empty())
         {
-            std::cerr << "No disc image found. Pass your Vice City Stories (USA) .iso as the first argument,\n"
-                         "put iso=<path> in vcs.ini next to vcs.exe, or place the .iso next to vcs.exe."
-                      << std::endl;
+            startupError("No disc image found. Pass your Vice City Stories (USA) .iso or .chd as the first argument,\n"
+                         "put iso=<path> in vcs.ini next to vcs.exe, or place the disc image next to vcs.exe.");
             return vcs::disc::kExitNoDisc;
         }
 
         vcs::IsoImage iso;
         if (!iso.open(isoPath))
         {
-            std::cerr << "Cannot read disc image " << isoPath.string() << ": " << iso.error() << std::endl;
+            startupError("Cannot read disc image " + isoPath.string() + ": " + iso.error());
             return vcs::disc::kExitDiscUnreadable;
         }
 
@@ -1048,7 +1108,7 @@ int main(int argc, char *argv[])
     }
     catch (const std::exception &e)
     {
-        std::cerr << "[main] fatal exception: " << e.what() << std::endl;
+        startupError(std::string("[main] fatal exception: ") + e.what());
     }
     std::cout.flush();
     std::cerr.flush();

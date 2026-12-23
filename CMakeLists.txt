@@ -101,6 +101,8 @@ if(VCS_HAVE_GENERATED)
     target_link_libraries(vcs_host INTERFACE vcs_platform vcs_render)
     set(PS2X_HOST_PLATFORM_TARGET vcs_host CACHE STRING "" FORCE)
 endif()
+# vcs.exe opens no console window of its own (Advanced > Console window brings it back: src/main.cpp)
+set(PS2X_SHOW_WINDOWS_CONSOLE OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/PS2Recomp)
 
 if(VCS_HAVE_GENERATED)

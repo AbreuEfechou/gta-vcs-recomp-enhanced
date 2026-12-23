@@ -984,3 +984,10 @@ Retina window. `tools/bench.py` from a new game (this Mac has no Fort Baxter car
   game, no card copy) 59.0-60.0 fps at all six points; the game thread 4.9-8.2 ms a frame. The same game built with
   `--quick` ran at 22-27 fps in places: measure and play with `--opt pgo` or `lto`.
 - Standing still at 60 fps the game uses about 1.1 cores (not looked into).
+
+## Where the CPU goes standing still (2026-12-22, Ryzen 7 5700U, PGO, 60 fps, 1x)
+
+About 1.25 cores: game thread 0.37, GS stage 0.25, render worker 0.24, main 0.22, an unnamed thread 0.14 (CPU time per
+thread). Working set 385 MB. The GS stage's and the worker's samples are mostly waits. At a 1920x1080 frame the
+Radeon graphics of this chip do not hold 60 at Native (worker / render ~20 ms a frame); 720p is much lighter. That
+comparison ran beside other games: its numbers vary too much to quote per spot.

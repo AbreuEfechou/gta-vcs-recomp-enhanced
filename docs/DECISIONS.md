@@ -1628,3 +1628,14 @@ sentence. A file next to vcs.exe was the other way to mod the joiners; GXT keys 
 The reader decoded one hunk at a time under its lock, so a streaming burst ran on one core and held up every other
 reader (the sound). Large reads now use up to 4 threads (a quarter of the machine at most), spawned per read: the
 decode takes milliseconds, the threads microseconds. No read-ahead: not measured to be needed.
+
+## 2026-12-22 - No console window, resolutions by height, what is left emulated (the user's requests)
+
+- vcs.exe is built for the window subsystem. Started on its own it writes to `vcs.log` next to it, or to a console
+  when Advanced > Console window is on (off by default; `VCS_CONSOLE=1`). Redirected output (launcher, tools) is left
+  alone. Errors that stop the start show a message box, which the console did before.
+- Graphics > Internal resolution also offers 720p, 900p, 1080p and 1440p (the native frame with a height limit,
+  never above the screen); "Match window" is now "Native (screen)". The default stays the PS2's.
+- Asked to port what is still emulated, for speed: not done. Profiles of the game thread put the SPU2 core at about 3%
+  of its samples; no GS, VU1 or IOP emulation runs in a normal frame; the guest's WaitVBlank samples come from the
+  limiter's wait, already a host sleep. A rewrite of the sound would risk the audio for no visible gain.

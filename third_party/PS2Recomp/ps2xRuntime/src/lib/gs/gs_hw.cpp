@@ -52,6 +52,23 @@ namespace
     std::atomic<uint32_t> g_outputW{0}, g_outputH{0};   // [gta-recomp] gsHwSetOutputSize
     std::atomic<float> g_aspectWidening{1.0f};          // [gta-recomp] gsHwSetAspectWidening
     std::atomic<bool> g_reducedPostFx{false};           // [gta-recomp] gsHwSetReducedPostFx
+    std::atomic<uint32_t> g_frameCap{0};                 // [gta-recomp] the native frame's height limit (0: none)
+
+    // [gta-recomp] PS2X_HW_SCALE=<height>: the native frame no taller than that
+    void capFrame(uint32_t &width, uint32_t &height)
+    {
+        const uint32_t cap = g_frameCap.load(std::memory_order_relaxed);
+        if (!cap || height <= cap)
+            return;
+        const uint32_t w = static_cast<uint32_t>((static_cast<uint64_t>(width) * cap + height / 2u) / height);
+        static uint32_t said = 0;
+        if (said != w)
+            std::fprintf(stderr, "[gs-hw] 3D picture %ux%u limited to %ux%u\n", width, height, w, cap);
+        said = w;
+        width = w;
+        height = cap;
+    }
+
     std::atomic<uint32_t> g_frameW{0}, g_frameH{0};     // [gta-recomp] gsHwSetFrameSize
     struct TargetRole                                   // [gta-recomp] gsHwSetTargetRole
     {
@@ -151,6 +168,7 @@ void gsHwSetTargetFilter(uint32_t fbp, uint32_t fbw, int mode)
 
 void gsHwSetFrameSize(uint32_t width, uint32_t height)
 {
+    capFrame(width, height);
     g_frameW.store(width, std::memory_order_relaxed);
     g_frameH.store(height, std::memory_order_relaxed);
 }
@@ -252,7 +270,9 @@ GSHwOptions GSHwOptions::fromEnvironment()
     {
         // [gta-recomp] 0: the native frame (the picture's targets at the window's resolution, the rest at 1x)
         const int v = std::atoi(s);
-        o.nativeFrame = v == 0 && s[0] == '0';
+        const bool height = v >= 240; // [gta-recomp] a picture height (720, 1080...), not a multiple
+        g_frameCap.store(height ? static_cast<uint32_t>(v) : 0u, std::memory_order_relaxed);
+        o.nativeFrame = height || (v == 0 && s[0] == '0');
         o.scale = o.nativeFrame ? 1u : std::clamp<uint32_t>(static_cast<uint32_t>(v), 1u, 8u);
     }
     if (const char *s = std::getenv("PS2X_HW_MSAA")) // [gta-recomp] 2, 4, 8
@@ -4546,7 +4566,11 @@ namespace
                     return std::pair<uint32_t, uint32_t>(fw, fh);
                 }();
                 if (forced.first)
-                    m_rhi->setFrameSize(forced.first, forced.second);
+                {
+                    uint32_t fw = forced.first, fh = forced.second;
+                    capFrame(fw, fh);
+                    m_rhi->setFrameSize(fw, fh);
+                }
                 else
                     m_rhi->setFrameSize(g_frameW.load(std::memory_order_relaxed), g_frameH.load(std::memory_order_relaxed));
             }
